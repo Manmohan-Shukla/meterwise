@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AiUsageStatus {
+  RESERVED
+  SUCCESS
+  FAILED
+  UNKNOWN
+}
+
+model Report {
+  id String @id @default(uuid())
+
+  workload       Json
+  result         Json
+  pricingVersion String
+
+  createdAt DateTime @default(now())
+
+  leads Lead[]
+
+  @@index([createdAt])
+}
+
+model Lead {
+  id String @id @default(uuid())
+
+  reportId String
+  report   Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  email            String
+  companyName      String?
+  role             String?
+  monthlySpendBand String?
+
+  priceAlertsOptIn Boolean @default(false)
+
+  emailSentAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([reportId, email])
+  @@index([email])
+  @@index([createdAt])
+}
+
+model DailyBudget {
+  date String @id
+
+  spentMicros    BigInt @default(0)
+  reservedMicros BigInt @default(0)
+
+  updatedAt DateTime @updatedAt
+
+  usages AiUsage[]
+}
+
+model AiUsage {
+  id String @id @default(uuid())
+
+  budgetDate String
+  budget     DailyBudget @relation(fields: [budgetDate], references: [date])
+
+  clientHash String
+  provider   String
+  modelId    String
+
+  inputTokens  Int @default(0)
+  outputTokens Int @default(0)
+
+  reservedMicros BigInt @default(0)
+  costMicros     BigInt @default(0)
+
+  latencyMs Int?
+  status    AiUsageStatus @default(RESERVED)
+  errorCode String?
+
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  @@index([clientHash, createdAt])
+  @@index([budgetDate, status])
+}
+
+model RateLimit {
+  id String @id @default(uuid())
+
+  clientHash String
+  endpoint   String
+
+  windowStart DateTime
+  count       Int      @default(0)
+  expiresAt   DateTime
+
+  @@unique([clientHash, endpoint, windowStart])
+  @@index([expiresAt])
+}

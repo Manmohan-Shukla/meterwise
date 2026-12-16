@@ -30,8 +30,7 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+
 
 # vercel
 .vercel
@@ -44,3 +43,17 @@ next-env.d.ts
 /playwright-report/
 /test-results/
 /playwright/.cache/
+/lib/generated/prisma
+
+
+# Environment variables
+.env*
+!.env.example
+
+# Generated Prisma client
+/generated/prisma/
+
+# Testing artifacts
+/coverage/
+/playwright-report/
+/test-results/
