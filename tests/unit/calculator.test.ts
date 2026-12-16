@@ -26,7 +26,7 @@ describe("Monthly cost calculator", () => {
 
   it("calculates total monthly cost", () => {
     const result = calculateMonthlyCost(
-      baselineWorkload,
+      validWorkloadLine,
       frontierModel
     );
 
@@ -36,7 +36,7 @@ describe("Monthly cost calculator", () => {
   it("returns zero cost for zero requests", () => {
     const result = calculateMonthlyCost(
       {
-        ...baselineWorkload,
+        ...validWorkloadLine,
         requestsPerMonth: 0,
       },
       frontierModel
@@ -48,7 +48,7 @@ describe("Monthly cost calculator", () => {
   it("handles zero input tokens", () => {
     const result = calculateMonthlyCost(
       {
-        ...baselineWorkload,
+        ...validWorkloadLine,
         avgInputTokens: 0,
       },
       frontierModel
@@ -60,7 +60,7 @@ describe("Monthly cost calculator", () => {
   it("handles zero output tokens", () => {
     const result = calculateMonthlyCost(
       {
-        ...baselineWorkload,
+        ...validWorkloadLine,
         avgOutputTokens: 0,
       },
       frontierModel
@@ -73,7 +73,7 @@ describe("Monthly cost calculator", () => {
     expect(() =>
       calculateMonthlyCost(
         {
-          ...baselineWorkload,
+          ...validWorkloadLine,
           requestsPerMonth: -100,
         },
         frontierModel
@@ -84,7 +84,7 @@ describe("Monthly cost calculator", () => {
   it("rejects negative pricing", () => {
     expect(() =>
       calculateMonthlyCost(
-        baselineWorkload,
+        validWorkloadLine,
         {
           ...frontierModel,
           rates: {
@@ -99,7 +99,7 @@ describe("Monthly cost calculator", () => {
   it("handles large workloads", () => {
     const result = calculateMonthlyCost(
       {
-        ...baselineWorkload,
+        ...validWorkloadLine,
         requestsPerMonth: 1_000_000_000,
       },
       frontierModel
@@ -110,7 +110,7 @@ describe("Monthly cost calculator", () => {
 
   it("does not include caching in baseline cost", () => {
     const result = calculateMonthlyCost(
-      baselineWorkload,
+      validWorkloadLine,
       frontierModel
     );
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { optimizeWorkload } from "@/lib/engine/optimizer";
-
+import type { TrafficAllocation } from "@/lib/types/optimization";
 import { validWorkloadLine  } from "../fixtures/workloads";
 
 import {
@@ -37,8 +37,7 @@ describe("Workload optimizer", () => {
     expect(
       result.lines[0].optimizedPlan.allocations
         .some(
-            //@ts-ignore
-          allocation =>
+          (allocation: TrafficAllocation)  =>
             allocation.model.modelId ===
             standardModel.modelId
         )
@@ -61,8 +60,9 @@ describe("Workload optimizer", () => {
 
     expect(
       allocations.every(
-        //@ts-ignore
-        allocation =>
+                  
+
+        (allocation: TrafficAllocation)  =>
           allocation.model.modelId ===
           frontierModel.modelId
       )
@@ -146,8 +146,9 @@ describe("Workload optimizer", () => {
 
     const totalShare =
       result.lines[0].optimizedPlan.allocations.reduce(
-        //@ts-ignore
-        (sum, allocation) =>
+                  
+
+        (sum:number, allocation: TrafficAllocation ) =>
           sum + allocation.requestShare,
         0
       );
