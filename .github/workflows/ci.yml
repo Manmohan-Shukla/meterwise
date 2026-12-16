@@ -41,3 +41,9 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Generate Next.js types
+        run: npx next typegen
+
+      - name: Type check
+        run: npx tsc --noEmit
