@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { calculateCachedCost } from "@/lib/engine/caching";
 
-import { validWorkloadLine } from "../fixtures/workloads";
+import { baselineWorkload  } from "../fixtures/workloads";
 
 import {
   frontierModel,
@@ -12,7 +12,7 @@ import {
 describe("Prompt caching", () => {
   it("calculates cached monthly cost", () => {
     const result = calculateCachedCost(
-      validWorkloadLine,
+      baselineWorkload ,
       frontierModel,
       1
     );
@@ -22,7 +22,7 @@ describe("Prompt caching", () => {
 
   it("calculates cache read cost", () => {
     const result = calculateCachedCost(
-      validWorkloadLine,
+      baselineWorkload ,
       frontierModel,
       1
     );
@@ -33,7 +33,7 @@ describe("Prompt caching", () => {
   it("returns baseline cost for zero repeated prefix", () => {
     const result = calculateCachedCost(
       {
-        ...validWorkloadLine,
+        ...baselineWorkload ,
         repeatedPrefixShare: 0,
       },
       frontierModel,
@@ -45,7 +45,7 @@ describe("Prompt caching", () => {
 
   it("returns baseline cost for zero cache hits", () => {
     const result = calculateCachedCost(
-      validWorkloadLine,
+      baselineWorkload ,
       frontierModel,
       0
     );
@@ -55,7 +55,7 @@ describe("Prompt caching", () => {
 
   it("handles a partial cache hit rate", () => {
     const result = calculateCachedCost(
-      validWorkloadLine,
+      baselineWorkload ,
       frontierModel,
       0.5
     );
@@ -65,7 +65,7 @@ describe("Prompt caching", () => {
 
   it("does not invent savings for unsupported models", () => {
     const result = calculateCachedCost(
-      validWorkloadLine,
+      baselineWorkload ,
       standardModel,
       1
     );
@@ -75,7 +75,7 @@ describe("Prompt caching", () => {
 
   it("respects minimum cacheable prefix length", () => {
     const result = calculateCachedCost(
-      validWorkloadLine,
+      baselineWorkload ,
       {
         ...frontierModel,
         cache: {
@@ -92,10 +92,61 @@ describe("Prompt caching", () => {
   it("rejects invalid cache hit rates", () => {
     expect(() =>
       calculateCachedCost(
-        validWorkloadLine,
+        baselineWorkload ,
         frontierModel,
         1.5
       )
     ).toThrow();
   });
+  it("includes cache write charges on cache misses", () => {
+  const model = {
+    ...frontierModel,
+
+    cache: {
+      read: 0.5,
+      write: 6.25,
+      minimumPrefixTokens: 100,
+    },
+  };
+
+  const result = calculateCachedCost(
+    baselineWorkload,
+    model,
+    0.5
+  );
+
+  expect(result.inputCost).toBeCloseTo(500);
+  expect(result.cacheReadCost).toBeCloseTo(25);
+  expect(result.cacheWriteCost).toBeCloseTo(312.5);
+  expect(result.outputCost).toBeCloseTo(750);
+  expect(result.totalCost).toBeCloseTo(1587.5);
+});
+
+it("does not double count cached tokens", () => {
+  const result = calculateCachedCost(
+    baselineWorkload,
+    frontierModel,
+    0.5
+  );
+
+  expect(result.totalCost).toBeCloseTo(
+    result.inputCost +
+    result.outputCost +
+    result.cacheReadCost +
+    result.cacheWriteCost
+  );
+});
+
+it("rejects invalid repeated prefix shares", () => {
+  expect(() =>
+    calculateCachedCost(
+      {
+        ...baselineWorkload,
+        repeatedPrefixShare: 1.5,
+      },
+      frontierModel,
+      0.5
+    )
+  ).toThrow();
+});
 });

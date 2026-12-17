@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest";
 
-import { meetsQualityRequirement } from "@/lib/pricing/tiers";
-
+import {
+  meetsQualityRequirement,
+  fitsContextWindow,
+  isModelEligible,
+} from "@/lib/pricing/tiers";
 import {
   frontierModel,
   standardModel,
@@ -75,6 +78,93 @@ describe("Model quality eligibility", () => {
         smallModel,
         "code-generation",
         "cheapest"
+      )
+    ).toBe(false);
+  });
+  
+});
+
+describe("Context compatibility", () => {
+  it("accepts workloads within context limits", () => {
+    expect(
+      fitsContextWindow(
+        frontierModel,
+        2000,
+        500
+      )
+    ).toBe(true);
+  });
+
+  it("accepts exact context window boundary", () => {
+    expect(
+      fitsContextWindow(
+        frontierModel,
+        120_000,
+        8_000
+      )
+    ).toBe(true);
+  });
+
+  it("rejects workloads exceeding context limits", () => {
+    expect(
+      fitsContextWindow(
+        frontierModel,
+        128_000,
+        500
+      )
+    ).toBe(false);
+  });
+
+  it("rejects workloads exceeding output limits", () => {
+    expect(
+      fitsContextWindow(
+        frontierModel,
+        2000,
+        20_000
+      )
+    ).toBe(false);
+  });
+
+  it("rejects negative token counts", () => {
+    expect(
+      fitsContextWindow(
+        frontierModel,
+        -100,
+        500
+      )
+    ).toBe(false);
+  });
+
+  it("rejects non-finite token counts", () => {
+    expect(
+      fitsContextWindow(
+        frontierModel,
+        Infinity,
+        500
+      )
+    ).toBe(false);
+  });
+
+  it("requires both quality and context eligibility", () => {
+    expect(
+      isModelEligible(
+        standardModel,
+        "chat",
+        "good-enough",
+        2000,
+        500
+      )
+    ).toBe(true);
+  });
+
+  it("rejects models that fit context but fail quality", () => {
+    expect(
+      isModelEligible(
+        smallModel,
+        "chat",
+        "frontier",
+        2000,
+        500
       )
     ).toBe(false);
   });

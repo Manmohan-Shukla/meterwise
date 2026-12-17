@@ -62,6 +62,9 @@ export interface ModelPricing extends ModelReference {
     Record<TaskType, QualityEvidence>
   >;
 
+  contextPricing?: ContextPricing[];
+
+pricingNotes?: string[];
   sources: PricingSource[];
 }
 
@@ -69,4 +72,11 @@ export interface PricingCatalog {
   version: string;
   updatedAt: string;
   models: ModelPricing[];
+}
+
+export interface ContextPricing {
+  aboveInputTokens: number;
+  rates: TokenRates;
+  cache: CachePricing | null;
+  batch: BatchPricing | null;
 }

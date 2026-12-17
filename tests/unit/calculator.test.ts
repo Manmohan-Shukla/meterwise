@@ -2,13 +2,13 @@ import { describe, it, expect } from "vitest";
 
 import { calculateMonthlyCost } from "@/lib/engine/calculator";
 
-import { validWorkloadLine  } from "../fixtures/workloads";
+import { baselineWorkload   } from "../fixtures/workloads";
 import { frontierModel } from "../fixtures/pricing";
 
 describe("Monthly cost calculator", () => {
   it("calculates monthly input token cost", () => {
     const result = calculateMonthlyCost(
-      validWorkloadLine ,
+      baselineWorkload  ,
       frontierModel
     );
 
@@ -17,7 +17,7 @@ describe("Monthly cost calculator", () => {
 
   it("calculates monthly output token cost", () => {
     const result = calculateMonthlyCost(
-      validWorkloadLine ,
+      baselineWorkload  ,
       frontierModel
     );
 
@@ -26,7 +26,7 @@ describe("Monthly cost calculator", () => {
 
   it("calculates total monthly cost", () => {
     const result = calculateMonthlyCost(
-      validWorkloadLine,
+      baselineWorkload ,
       frontierModel
     );
 
@@ -36,7 +36,7 @@ describe("Monthly cost calculator", () => {
   it("returns zero cost for zero requests", () => {
     const result = calculateMonthlyCost(
       {
-        ...validWorkloadLine,
+        ...baselineWorkload ,
         requestsPerMonth: 0,
       },
       frontierModel
@@ -48,7 +48,7 @@ describe("Monthly cost calculator", () => {
   it("handles zero input tokens", () => {
     const result = calculateMonthlyCost(
       {
-        ...validWorkloadLine,
+        ...baselineWorkload ,
         avgInputTokens: 0,
       },
       frontierModel
@@ -60,7 +60,7 @@ describe("Monthly cost calculator", () => {
   it("handles zero output tokens", () => {
     const result = calculateMonthlyCost(
       {
-        ...validWorkloadLine,
+        ...baselineWorkload ,
         avgOutputTokens: 0,
       },
       frontierModel
@@ -73,7 +73,7 @@ describe("Monthly cost calculator", () => {
     expect(() =>
       calculateMonthlyCost(
         {
-          ...validWorkloadLine,
+          ...baselineWorkload ,
           requestsPerMonth: -100,
         },
         frontierModel
@@ -84,7 +84,7 @@ describe("Monthly cost calculator", () => {
   it("rejects negative pricing", () => {
     expect(() =>
       calculateMonthlyCost(
-        validWorkloadLine,
+        baselineWorkload ,
         {
           ...frontierModel,
           rates: {
@@ -99,7 +99,7 @@ describe("Monthly cost calculator", () => {
   it("handles large workloads", () => {
     const result = calculateMonthlyCost(
       {
-        ...validWorkloadLine,
+        ...baselineWorkload ,
         requestsPerMonth: 1_000_000_000,
       },
       frontierModel
@@ -110,7 +110,7 @@ describe("Monthly cost calculator", () => {
 
   it("does not include caching in baseline cost", () => {
     const result = calculateMonthlyCost(
-      validWorkloadLine,
+      baselineWorkload ,
       frontierModel
     );
 

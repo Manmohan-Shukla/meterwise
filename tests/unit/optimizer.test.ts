@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { optimizeWorkload } from "@/lib/engine/optimizer";
 import type { TrafficAllocation } from "@/lib/types/optimization";
-import { validWorkloadLine  } from "../fixtures/workloads";
+import { baselineWorkload  } from "../fixtures/workloads";
 
 import {
   testModels,
@@ -19,7 +19,7 @@ const catalog = {
 describe("Workload optimizer", () => {
   it("calculates correct baseline cost", () => {
     const result = optimizeWorkload(
-      { lines: [validWorkloadLine] },
+      { lines: [baselineWorkload] },
       catalog
     );
 
@@ -30,7 +30,7 @@ describe("Workload optimizer", () => {
 
   it("selects an eligible lower-cost model", () => {
     const result = optimizeWorkload(
-      { lines: [validWorkloadLine] },
+      { lines: [baselineWorkload] },
       catalog
     );
 
@@ -48,7 +48,7 @@ describe("Workload optimizer", () => {
     const result = optimizeWorkload(
       {
         lines: [{
-          ...validWorkloadLine,
+          ...baselineWorkload,
           qualityRequirement: "frontier",
         }],
       },
@@ -71,7 +71,7 @@ describe("Workload optimizer", () => {
 
   it("does not double-count caching after model replacement", () => {
     const result = optimizeWorkload(
-      { lines: [validWorkloadLine] },
+      { lines: [baselineWorkload] },
       catalog
     );
 
@@ -82,7 +82,7 @@ describe("Workload optimizer", () => {
 
   it("never recommends a more expensive plan", () => {
     const result = optimizeWorkload(
-      { lines: [validWorkloadLine] },
+      { lines: [baselineWorkload] },
       catalog
     );
 
@@ -95,7 +95,7 @@ describe("Workload optimizer", () => {
 
   it("applies commitment after optimization", () => {
     const result = optimizeWorkload(
-      { lines: [validWorkloadLine] },
+      { lines: [baselineWorkload] },
       catalog
     );
 
@@ -110,9 +110,9 @@ describe("Workload optimizer", () => {
     const result = optimizeWorkload(
       {
         lines: [
-          validWorkloadLine,
+          baselineWorkload,
           {
-            ...validWorkloadLine,
+            ...baselineWorkload,
             id: "baseline-2",
           },
         ],
@@ -131,7 +131,7 @@ describe("Workload optimizer", () => {
 
   it("preserves the pricing catalog version", () => {
     const result = optimizeWorkload(
-      { lines: [validWorkloadLine] },
+      { lines: [baselineWorkload] },
       catalog
     );
 
@@ -140,7 +140,7 @@ describe("Workload optimizer", () => {
 
   it("ensures traffic allocations sum to one", () => {
     const result = optimizeWorkload(
-      { lines: [validWorkloadLine] },
+      { lines: [baselineWorkload] },
       catalog
     );
 
@@ -158,7 +158,7 @@ describe("Workload optimizer", () => {
 
   it("reconciles savings with actual cost reduction", () => {
     const result = optimizeWorkload(
-      { lines: [validWorkloadLine] },
+      { lines: [baselineWorkload] },
       catalog
     );
 

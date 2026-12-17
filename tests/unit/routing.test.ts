@@ -2,18 +2,20 @@ import { describe, it, expect } from "vitest";
 
 import { calculateRoutingCost } from "@/lib/engine/routing";
 
-import { validWorkloadLine } from "../fixtures/workloads";
-
 import {
   frontierModel,
   standardModel,
   smallModel,
 } from "../fixtures/pricing";
 
+import {
+  baselineWorkload,
+} from "../fixtures/workloads";
+
 describe("Intelligent routing", () => {
   it("calculates split traffic cost", () => {
     const result = calculateRoutingCost(
-      validWorkloadLine,
+      baselineWorkload,
       frontierModel,
       standardModel,
       0.3
@@ -24,7 +26,7 @@ describe("Intelligent routing", () => {
 
   it("returns baseline when routing share is zero", () => {
     const result = calculateRoutingCost(
-      validWorkloadLine,
+      baselineWorkload,
       frontierModel,
       standardModel,
       0
@@ -35,7 +37,7 @@ describe("Intelligent routing", () => {
 
   it("handles fully routed traffic", () => {
     const result = calculateRoutingCost(
-      validWorkloadLine,
+      baselineWorkload,
       frontierModel,
       standardModel,
       1
@@ -47,7 +49,7 @@ describe("Intelligent routing", () => {
   it("rejects quality-ineligible routing targets", () => {
     expect(() =>
       calculateRoutingCost(
-        validWorkloadLine,
+        baselineWorkload,
         frontierModel,
         smallModel,
         0.3
@@ -58,10 +60,10 @@ describe("Intelligent routing", () => {
   it("rejects invalid routing shares", () => {
     expect(() =>
       calculateRoutingCost(
-        validWorkloadLine,
+        baselineWorkload,
         frontierModel,
         standardModel,
-        -0.2
+        -0.1
       )
     ).toThrow();
   });

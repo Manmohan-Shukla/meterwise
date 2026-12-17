@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { calculateBatchCost } from "@/lib/engine/batch";
 
-import { validWorkloadLine } from "../fixtures/workloads";
+import { baselineWorkload } from "../fixtures/workloads";
 
 import {
   frontierModel,
@@ -12,7 +12,7 @@ import {
 describe("Batch processing", () => {
   it("calculates mixed standard and batch cost", () => {
     const result = calculateBatchCost(
-      validWorkloadLine,
+      baselineWorkload,
       frontierModel
     );
 
@@ -22,7 +22,7 @@ describe("Batch processing", () => {
   it("returns baseline when no traffic is batch eligible", () => {
     const result = calculateBatchCost(
       {
-        ...validWorkloadLine,
+        ...baselineWorkload,
         batchEligibleShare: 0,
       },
       frontierModel
@@ -34,7 +34,7 @@ describe("Batch processing", () => {
   it("applies batch rates to fully eligible traffic", () => {
     const result = calculateBatchCost(
       {
-        ...validWorkloadLine,
+        ...baselineWorkload,
         batchEligibleShare: 1,
       },
       frontierModel
@@ -45,7 +45,7 @@ describe("Batch processing", () => {
 
   it("returns baseline for unsupported batch pricing", () => {
     const result = calculateBatchCost(
-      validWorkloadLine,
+      baselineWorkload,
       standardModel
     );
 
@@ -56,7 +56,7 @@ describe("Batch processing", () => {
     expect(() =>
       calculateBatchCost(
         {
-          ...validWorkloadLine,
+          ...baselineWorkload,
           batchEligibleShare: 1.5,
         },
         frontierModel
