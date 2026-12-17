@@ -10,7 +10,58 @@
 
 ---
 
+
 # Day 1 — December 16, 2026
+
+
+## Day 1 — 2026-12-16
+
+**Hours worked:** [Actual hours]
+
+**Shipped today:**
+- Analyzed the Credex assignment and established a six-day development roadmap.
+- Initialized the Next.js application with TypeScript.
+- Established the modular project architecture.
+- Configured Vitest and V8 coverage infrastructure.
+- Created reusable workload and pricing fixtures.
+- Wrote initial unit tests for the deterministic optimization engine.
+- Configured Prisma and PostgreSQL infrastructure.
+- Established shared TypeScript data contracts.
+- Configured GitHub Actions for continuous integration.
+- Investigated dependency, Prisma, environment variable, and TypeScript compilation issues.
+
+**Learned:**
+- Node.js runtime versions and TypeScript definitions must be compatible.
+- Dependency conflicts should be resolved rather than bypassed.
+- Prisma generation requires appropriate environment configuration.
+- Local environment variables are not automatically available in CI.
+- Test-driven development requires explicit module contracts.
+- Financial calculations must be independently reproducible and testable.
+
+**Stuck on:**
+- Vitest and Node.js type-definition incompatibility.
+- Prisma initialization directory conflict.
+- Prisma schema validation errors.
+- ESLint peer dependency compatibility.
+- Missing DIRECT_URL in GitHub Actions.
+- Next.js generated LayoutProps type availability.
+- TypeScript compilation failures caused by unimplemented engine modules.
+
+**Tomorrow:**
+- Implement the versioned provider pricing catalog.
+- Implement task-specific model quality eligibility.
+- Build the deterministic cost calculator.
+- Implement all five optimization levers.
+- Prevent duplicate savings through financial reconciliation.
+- Complete optimizer orchestration.
+- Execute unit tests and verify production compilation.
+
+### Detailed Engineering Record
+
+The following sections document the technical implementation,
+debugging process, architectural decisions, and AI assistance
+during Day 1.
+
 
 ## Phase 1: Project Foundation, Infrastructure and Test-First Development
 
@@ -823,3 +874,99 @@ Implementation order:
 **Immediate Priority:** Implement the deterministic engine in dependency order and validate each module against its corresponding test suite.
 
 ---
+
+
+
+## Day 2 — 2026-12-17
+
+**Hours worked:** [Actual hours]
+
+**Shipped today:**
+- Implemented a versioned pricing catalog covering 19 models across six AI providers: OpenAI, Anthropic, Google, Mistral, DeepSeek, and Groq.
+- Implemented task-specific model quality classifications and context-window eligibility checks.
+- Built the deterministic monthly cost calculator.
+- Implemented all five optimization levers:
+  - Model replacement
+  - Prompt caching
+  - Batch processing
+  - Intelligent routing
+  - Committed capacity
+- Implemented traffic allocation and provider-specific discount calculations.
+- Built candidate selection based on final optimized expenditure rather than list prices alone.
+- Implemented incremental savings reconciliation to prevent double-counting.
+- Added separate conditional routing and original-model routing scenarios.
+- Implemented top-three eligible model comparisons with pricing sources, quality evidence, and trade-offs.
+- Expanded the implemented test suite to 184 passing tests.
+- Successfully generated a Next.js production build.
+- Documented pricing sources, model quality methodology, and optimization assumptions.
+
+**Learned:**
+- The model with the lowest published token price is not necessarily the cheapest after caching and batch discounts.
+- Provider-specific caching and batch pricing cannot be treated as universal discounts.
+- Model recommendations require task-specific quality evidence rather than generic model-size classifications.
+- Financial calculations need explicit reconciliation invariants to prevent misleading savings.
+- Routing opportunities should be presented as conditional estimates until workload-specific quality is validated.
+- TypeScript interfaces and runtime return objects must remain synchronized when extending an API contract.
+
+**Stuck on:**
+- Initial test failures caused by inconsistent workload fixtures.
+- Preventing duplicate savings when replacing models and applying caching or batch discounts.
+- Determining whether hypothetical committed-capacity discounts should stack with existing provider discounts.
+- Three optimizer integration tests failed because modelComparisons was calculated but omitted from the returned result and type contract.
+- Empty integration test files prevented the full test and coverage commands from completing successfully.
+- Some providers do not offer a complete flagship, mid-tier, and small-model selection.
+- Public model quality evidence remains incomplete for certain task categories.
+
+**Tomorrow:**
+- Build the responsive landing page and workload optimizer interface.
+- Implement manual multi-workload input with validation and local persistence.
+- Build the natural-language AI intake service.
+- Display extracted workload fields with inference indicators.
+- Allow users to review and edit AI-generated workload data.
+- Connect the frontend to the deterministic optimization engine.
+- Build the results dashboard with savings breakdowns and model comparisons.
+
+
+
+### End-of-Day Verification
+
+| Metric | Result |
+|--------|--------|
+| Supported providers | 6 |
+| Pricing catalog models | 19 |
+| Implemented tests passing | 184 |
+| Individual test failures | 0 |
+| Pending security tests | 12 |
+| Planned integration tests | 27 |
+| Production build | Successful |
+| Build-time TypeScript | Successful |
+| Full-suite rerun | Pending confirmation |
+| Coverage report | Pending confirmation |
+| Remote CI | Pending confirmation |
+
+### AI Assistance and Human Verification
+
+**AI tool used:** ChatGPT
+
+AI assistance was used for implementation planning, code
+generation, financial algorithm design, test development,
+debugging, and documentation.
+
+Generated implementations were evaluated through synthetic
+pricing fixtures, independently calculated expected values,
+automated tests, TypeScript compilation, and production builds.
+
+A significant integration issue was discovered when the model
+comparison engine passed its standalone tests but failed three
+optimizer tests. The result property was missing from both the
+runtime return object and the TypeScript contract.
+
+The integration was corrected, and all 184 implemented tests
+subsequently passed.
+
+### End-of-Day Status
+
+The core deterministic optimization engine is implemented.
+
+Backend integration, security enforcement, comprehensive model
+quality evidence, and user-facing functionality remain pending.

@@ -47,3 +47,14 @@ jobs:
 
       - name: Type check
         run: npx tsc --noEmit
+      - name: TypeScript verification
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Production build
+        run: npm run build
