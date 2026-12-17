@@ -1,3 +1,4 @@
+
 import type {
   Workload,
   WorkloadLine,
@@ -23,7 +24,15 @@ import { calculateMonthlyCost } from "./calculator";
 import { calculatePlanCost } from "./allocation";
 import { calculateSavings } from "./savings";
 import { applyCommitmentDiscount } from "./commitment";
-import { selectBestCandidate } from "./candidates";
+
+import {
+  selectBestCandidate,
+  evaluateRoutingCandidate,
+} from "./candidates";
+
+// ============================================
+// OPTIMIZATION STEP HELPER
+// ============================================
 
 function createStep(
   lever: OptimizationLever,
@@ -31,11 +40,12 @@ function createStep(
   after: number,
   explanation: string,
   assumptions: string[] = [],
-  sourceUrls: string[] = []
+  sourceUrls: string[] = [],
+  applied?: boolean
 ): OptimizationStep {
   return {
     lever,
-    applied: before - after > COST_EPSILON,
+    applied: applied ?? before - after > COST_EPSILON,
     costBefore: before,
     costAfter: after,
     savingsUsd: before - after,
@@ -44,6 +54,10 @@ function createStep(
     sourceUrls: [...new Set(sourceUrls)],
   };
 }
+
+// ============================================
+// PRICING SOURCE HELPER
+// ============================================
 
 function getSourceUrls(
   models: ModelPricing[]
@@ -56,6 +70,10 @@ function getSourceUrls(
     ),
   ];
 }
+
+// ============================================
+// SINGLE WORKLOAD OPTIMIZATION
+// ============================================
 
 function optimizeLine(
   line: WorkloadLine,
@@ -82,8 +100,8 @@ function optimizeLine(
     "Taxes and infrastructure costs are excluded.",
   ];
 
-  // Evaluate every eligible model with all supported
-  // caching and batch configurations.
+  // Evaluate all eligible models and their
+  // supported discount configurations.
 
   const bestCandidate = selectBestCandidate(
     line,
@@ -102,8 +120,8 @@ function optimizeLine(
     selectedModel,
   ]);
 
-  // Begin with the selected model's standard pricing.
-  // Reconstruct the incremental savings ledger.
+  // Reconstruct the incremental savings ledger
+  // from the selected model's standard pricing.
 
   let allocations: TrafficAllocation[] = [
     {
@@ -119,7 +137,9 @@ function optimizeLine(
     catalog.models
   ).totalCost;
 
+  // ==========================================
   // LEVER 1: MODEL REPLACEMENT
+  // ==========================================
 
   steps.push(
     createStep(
@@ -136,12 +156,17 @@ function optimizeLine(
         "Alternative models must satisfy quality and context requirements.",
       ],
 
-      sourceUrls
+      sourceUrls,
+      modelChanged
     )
   );
 
+  // ==========================================
   // LEVER 2: INTELLIGENT ROUTING
-  // Partial routing is evaluated in the next stage.
+  // ==========================================
+
+  // Conditional routing is evaluated separately
+  // and excluded from primary savings.
 
   steps.push(
     createStep(
@@ -149,17 +174,20 @@ function optimizeLine(
       runningCost,
       runningCost,
 
-      "No partial routing recommendation is applied in the current single-model candidate plan.",
+      "Conditional routing opportunities are evaluated separately and excluded from primary savings until quality validation is completed.",
 
       [
         "Routing requires evidence that simpler requests can use a lower-cost model.",
+        "Routing savings are reported as an independent scenario.",
       ],
 
       sourceUrls
     )
   );
 
+  // ==========================================
   // LEVER 3: PROMPT CACHING
+  // ==========================================
 
   const cachingBefore = runningCost;
 
@@ -190,11 +218,14 @@ function optimizeLine(
         "Provider-specific cache eligibility rules apply.",
       ],
 
-      sourceUrls
+      sourceUrls,
+      bestCandidate.allocation.cacheHitShare > 0
     )
   );
 
+  // ==========================================
   // LEVER 4: BATCH PROCESSING
+  // ==========================================
 
   const batchBefore = runningCost;
 
@@ -225,36 +256,51 @@ function optimizeLine(
         "Cache and batch discounts are combined only when explicitly supported.",
       ],
 
-      sourceUrls
+      sourceUrls,
+      bestCandidate.allocation.batchShare > 0
     )
   );
 
-  // INVARIANT 1:
-  // Reconstructed plan must match the selected candidate.
+  // ==========================================
+  // FINANCIAL INVARIANTS
+  // ==========================================
+
+  // Use a scale-aware tolerance for large workloads.
+
+  const tolerance =
+    COST_EPSILON *
+    Math.max(
+      1,
+      currentCost.totalCost,
+      runningCost
+    );
+
+  // Invariant 1:
+  // Reconstructed plan must match selected candidate.
 
   if (
     Math.abs(
       runningCost - bestCandidate.monthlyCost
-    ) > COST_EPSILON
+    ) > tolerance
   ) {
     throw new Error(
       "Candidate cost reconciliation failed"
     );
   }
 
-  // INVARIANT 2:
+  // Invariant 2:
   // Optimized cost must never exceed baseline.
 
   if (
     runningCost >
-    currentCost.totalCost + COST_EPSILON
+    currentCost.totalCost + tolerance
   ) {
     throw new Error(
       "Optimized cost exceeds baseline cost"
     );
   }
 
-  // INVARIANT 3:
+  // Invariant 3:
   // Incremental savings must equal total savings.
 
   const incrementalSavings = steps.reduce(
@@ -268,15 +314,19 @@ function optimizeLine(
   if (
     Math.abs(
       incrementalSavings - actualSavings
-    ) > COST_EPSILON
+    ) > tolerance
   ) {
     throw new Error(
       "Optimization savings reconciliation failed"
     );
   }
 
+  // ==========================================
   // LEVER 5: COMMITTED CAPACITY
-  // Separate hypothetical scenario.
+  // ==========================================
+
+  // Independent hypothetical commitment scenario.
+  // Commitment pricing will be refined separately.
 
   const costWithCommitment =
     applyCommitmentDiscount(runningCost);
@@ -296,6 +346,10 @@ function optimizeLine(
       ]
     )
   );
+
+  // ==========================================
+  // QUALITY AND ELIGIBILITY WARNINGS
+  // ==========================================
 
   const eligibleAlternatives =
     catalog.models.filter((model) => {
@@ -335,6 +389,75 @@ function optimizeLine(
     );
   }
 
+  // ==========================================
+  // CONDITIONAL ROUTING SCENARIO
+  // ==========================================
+
+  const routingCandidate =
+    evaluateRoutingCandidate(
+      line,
+      selectedModel,
+      catalog.models
+    );
+
+  const routingScenario =
+    routingCandidate &&
+    routingCandidate.monthlyCost <
+      runningCost - COST_EPSILON
+      ? {
+          allocations:
+            routingCandidate.allocations,
+
+          monthlyCost:
+            routingCandidate.monthlyCost,
+
+          savings: calculateSavings(
+            currentCost.totalCost,
+            routingCandidate.monthlyCost
+          ),
+
+          additionalMonthlySavings:
+            runningCost -
+            routingCandidate.monthlyCost,
+
+          assumptions:
+            routingCandidate.assumptions,
+
+          requiresValidation:
+            routingCandidate.requiresValidation,
+        }
+      : null;
+
+  // Verify conditional routing costs independently.
+
+  if (routingScenario) {
+    const reconciledRoutingCost =
+      calculatePlanCost(
+        line,
+        routingScenario.allocations,
+        catalog.models
+      ).totalCost;
+
+    if (
+      Math.abs(
+        reconciledRoutingCost -
+          routingScenario.monthlyCost
+      ) > tolerance
+    ) {
+      throw new Error(
+        "Routing cost reconciliation failed"
+      );
+    }
+
+    warnings.push(
+      "Conditional routing savings require workload-specific quality validation before deployment."
+    );
+  }
+
+  // ==========================================
+  // RETURN SINGLE WORKLOAD RESULT
+  // ==========================================
+
   return {
     workloadLineId: line.id,
 
@@ -364,8 +487,14 @@ function optimizeLine(
       currentCost.totalCost,
       costWithCommitment
     ),
+
+    routingScenario,
   };
 }
+
+// ============================================
+// MULTI-WORKLOAD OPTIMIZATION
+// ============================================
 
 export function optimizeWorkload(
   workload: Workload,
@@ -378,12 +507,16 @@ export function optimizeWorkload(
     (line) => optimizeLine(line, catalog)
   );
 
+  // Aggregate baseline expenditure.
+
   const totalCurrentMonthlyCost =
     lines.reduce(
       (sum, line) =>
         sum + line.currentCost.totalCost,
       0
     );
+
+  // Aggregate primary optimized expenditure.
 
   const totalOptimizedMonthlyCost =
     lines.reduce(
@@ -392,6 +525,8 @@ export function optimizeWorkload(
       0
     );
 
+  // Aggregate hypothetical commitment scenario.
+
   const totalMonthlyCostWithCommitment =
     lines.reduce(
       (sum, line) =>
@@ -399,12 +534,38 @@ export function optimizeWorkload(
       0
     );
 
+  // Aggregate conditional routing scenario.
+  // Fall back to the primary plan when routing
+  // is unavailable or offers no improvement.
+
+  const totalMonthlyCostWithRouting =
+    lines.reduce(
+      (sum, line) =>
+        sum +
+        (
+          line.routingScenario?.monthlyCost ??
+          line.optimizedPlan.monthlyCost
+        ),
+      0
+    );
+
+  const totalSavingsWithRouting =
+    calculateSavings(
+      totalCurrentMonthlyCost,
+      totalMonthlyCostWithRouting
+    );
+
+  // ==========================================
+  // RETURN COMPLETE OPTIMIZATION RESULT
+  // ==========================================
+
   return {
     lines,
 
     totalCurrentMonthlyCost,
     totalOptimizedMonthlyCost,
     totalMonthlyCostWithCommitment,
+    totalMonthlyCostWithRouting,
 
     totalSavings: calculateSavings(
       totalCurrentMonthlyCost,
@@ -416,6 +577,8 @@ export function optimizeWorkload(
         totalCurrentMonthlyCost,
         totalMonthlyCostWithCommitment
       ),
+
+    totalSavingsWithRouting,
 
     pricingVersion: catalog.version,
 

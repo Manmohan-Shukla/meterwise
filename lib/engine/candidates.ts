@@ -3,7 +3,7 @@ import type {
   ModelPricing,
   TrafficAllocation,
 } from "@/lib/types";
-
+import { DEFAULT_ROUTING_SHARE } from "@/lib/pricing/constants";
 import {
   DEFAULT_CACHE_HIT_RATE,
   COST_EPSILON,
@@ -18,6 +18,124 @@ export interface CandidateResult {
   allocation: TrafficAllocation;
   monthlyCost: number;
 }
+
+export interface RoutingCandidateResult {
+  allocations: TrafficAllocation[];
+  monthlyCost: number;
+  assumptions: string[];
+  requiresValidation: boolean;
+}
+
+export function evaluateRoutingCandidate(
+  line: WorkloadLine,
+  primaryModel: ModelPricing,
+  models: ModelPricing[]
+): RoutingCandidateResult | null {
+  // Never relax frontier requirements.
+  // Cheapest workloads already permit basic models.
+
+  if (line.qualityRequirement !== "good-enough") {
+    return null;
+  }
+
+  if (
+    !isModelEligible(
+      primaryModel,
+      line.taskType,
+      line.qualityRequirement,
+      line.avgInputTokens,
+      line.avgOutputTokens
+    )
+  ) {
+    return null;
+  }
+
+  const baseline = evaluateBestAllocation(
+    line,
+    primaryModel
+  );
+
+  const primaryShare =
+    1 - DEFAULT_ROUTING_SHARE;
+
+  const primaryCandidate =
+    evaluateBestAllocation(
+      line,
+      primaryModel,
+      primaryShare
+    );
+
+  let best: RoutingCandidateResult | null = null;
+
+  let bestCost = baseline.monthlyCost;
+
+  for (const targetModel of models) {
+    const sameModel =
+      targetModel.provider === primaryModel.provider &&
+      targetModel.modelId === primaryModel.modelId;
+
+    if (sameModel) {
+      continue;
+    }
+
+    // Only the assumed simple traffic is evaluated
+    // against the relaxed quality requirement.
+
+    const eligible = isModelEligible(
+      targetModel,
+      line.taskType,
+      "cheapest",
+      line.avgInputTokens,
+      line.avgOutputTokens
+    );
+
+    if (!eligible) {
+      continue;
+    }
+
+    const targetCandidate =
+      evaluateBestAllocation(
+        line,
+        targetModel,
+        DEFAULT_ROUTING_SHARE
+      );
+
+    const monthlyCost =
+      primaryCandidate.monthlyCost +
+      targetCandidate.monthlyCost;
+
+    if (
+      monthlyCost <
+      bestCost - COST_EPSILON
+    ) {
+      bestCost = monthlyCost;
+
+      best = {
+        allocations: [
+          primaryCandidate.allocation,
+          targetCandidate.allocation,
+        ],
+
+        monthlyCost,
+
+        requiresValidation: true,
+
+        assumptions: [
+          "30% of requests are assumed to be simpler tasks.",
+          "Simpler requests may be suitable for a lower-quality model.",
+          "A routing classifier and representative quality evaluation are required before deployment.",
+          "Token consumption and discount eligibility are assumed proportional across traffic groups.",
+          "Routing infrastructure and classifier costs are excluded.",
+        ],
+      };
+    }
+  }
+
+  return best;
+}
+
+
+
 
 export function evaluateBestAllocation(
   line: WorkloadLine,

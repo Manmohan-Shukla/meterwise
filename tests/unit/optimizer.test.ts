@@ -266,4 +266,93 @@ it("handles workloads with zero requests", () => {
   expect(result.totalSavings.percentage)
     .toBe(0);
 });
+
+    it("exposes conditional intelligent routing savings", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  const scenario = result.lines[0].routingScenario;
+
+  expect(scenario).not.toBeNull();
+
+  expect(scenario?.monthlyCost).toBeCloseTo(266);
+
+  expect(scenario?.requiresValidation).toBe(true);
+});
+
+it("keeps conditional routing separate from primary savings", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  expect(
+    result.totalOptimizedMonthlyCost
+  ).toBeCloseTo(350);
+
+  expect(
+    result.totalMonthlyCostWithRouting
+  ).toBeCloseTo(266);
+});
+
+it("calculates additional routing savings correctly", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  expect(
+    result.lines[0].routingScenario
+      ?.additionalMonthlySavings
+  ).toBeCloseTo(84);
+});
+
+it("does not relax frontier quality requirements", () => {
+  const result = optimizeWorkload(
+    {
+      lines: [
+        {
+          ...baselineWorkload,
+          qualityRequirement: "frontier",
+        },
+      ],
+    },
+    catalog
+  );
+
+  expect(
+    result.lines[0].routingScenario
+  ).toBeNull();
+
+  expect(
+    result.totalMonthlyCostWithRouting
+  ).toBeCloseTo(
+    result.totalOptimizedMonthlyCost
+  );
+});
+
+it("aggregates routing savings across multiple workloads", () => {
+  const result = optimizeWorkload(
+    {
+      lines: [
+        baselineWorkload,
+        {
+          ...baselineWorkload,
+          id: "workload-2",
+        },
+      ],
+    },
+    catalog
+  );
+
+  expect(
+    result.totalMonthlyCostWithRouting
+  ).toBeCloseTo(532);
+
+  expect(
+    result.totalSavingsWithRouting.monthlyUsd
+  ).toBeCloseTo(2968);
+});
 });

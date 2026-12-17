@@ -42,6 +42,15 @@ export interface TrafficAllocation {
   cacheHitShare: number;
 }
 
+export interface RoutingScenario {
+  allocations: TrafficAllocation[];
+  monthlyCost: number;
+  savings: Savings;
+  additionalMonthlySavings: number;
+  assumptions: string[];
+  requiresValidation: boolean;
+}
+
 export interface OptimizationPlan {
   allocations: TrafficAllocation[];
 
@@ -52,25 +61,32 @@ export interface OptimizationPlan {
   warnings: string[];
 }
 
+export interface RoutingScenario {
+  allocations: TrafficAllocation[];
+  monthlyCost: number;
+  savings: Savings;
+  additionalMonthlySavings: number;
+  assumptions: string[];
+  requiresValidation: boolean;
+}
+
+
 export interface LineOptimizationResult {
   workloadLineId: string;
-
   currentModel: ModelReference;
-
   currentCost: CostBreakdown;
-
   optimizedPlan: OptimizationPlan;
-
   savings: Savings;
-
   costWithCommitment: number;
-
   savingsWithCommitment: Savings;
+  routingScenario: RoutingScenario | null;
+  
 }
 
 export interface OptimizationResult {
   lines: LineOptimizationResult[];
-
+totalMonthlyCostWithRouting: number;
+totalSavingsWithRouting: Savings;
   totalCurrentMonthlyCost: number;
 
   totalOptimizedMonthlyCost: number;
