@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { optimizeWorkload } from "@/lib/engine/optimizer";
 import type { TrafficAllocation } from "@/lib/types/optimization";
 import { baselineWorkload  } from "../fixtures/workloads";
-
+import type { PricingCatalog } from "@/lib/types";
 import {
   testModels,
   frontierModel,
@@ -169,4 +169,101 @@ describe("Workload optimizer", () => {
       result.totalOptimizedMonthlyCost
     );
   });
+  it("selects models based on final optimized cost rather than baseline pricing", () => {
+  const alternative = {
+    ...standardModel,
+    rates: {
+      input: 4,
+      output: 12,
+    },
+  };
+
+  const customCatalog: PricingCatalog = {
+    ...catalog,
+    models: [
+      frontierModel,
+      alternative,
+    ],
+  };
+
+  const result = optimizeWorkload(
+    {
+      lines: [baselineWorkload],
+    },
+    customCatalog
+  );
+
+  expect(
+    result.lines[0].optimizedPlan.allocations[0]
+      .model.modelId
+  ).toBe(frontierModel.modelId);
+
+  expect(
+    result.totalOptimizedMonthlyCost
+  ).toBeCloseTo(1184);
+});
+it("reconciles incremental optimization savings", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  const line = result.lines[0];
+
+  const standardSavings =
+    line.optimizedPlan.steps
+      .filter(
+        (step) =>
+          step.lever !== "committed-capacity"
+      )
+      .reduce(
+        (sum, step) => sum + step.savingsUsd,
+        0
+      );
+
+  expect(standardSavings).toBeCloseTo(
+    line.savings.monthlyUsd
+  );
+});
+
+it("maintains a continuous optimization cost ledger", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  const steps =
+    result.lines[0].optimizedPlan.steps;
+
+  for (let i = 1; i < steps.length; i++) {
+    expect(
+      steps[i].costBefore
+    ).toBeCloseTo(
+      steps[i - 1].costAfter
+    );
+  }
+});
+
+it("handles workloads with zero requests", () => {
+  const result = optimizeWorkload(
+    {
+      lines: [
+        {
+          ...baselineWorkload,
+          requestsPerMonth: 0,
+        },
+      ],
+    },
+    catalog
+  );
+
+  expect(result.totalCurrentMonthlyCost)
+    .toBe(0);
+
+  expect(result.totalOptimizedMonthlyCost)
+    .toBe(0);
+
+  expect(result.totalSavings.percentage)
+    .toBe(0);
+});
 });

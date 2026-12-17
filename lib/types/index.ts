@@ -4,3 +4,4 @@ export * from "./pricing";
 export * from "./optimization";
 export * from "./report";
 export * from "./api";
+export * from "./pricing";

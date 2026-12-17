@@ -11,49 +11,19 @@ import type {
 } from "@/lib/types";
 
 import {
-  DEFAULT_CACHE_HIT_RATE,
-  DEFAULT_ROUTING_SHARE,
   COST_EPSILON,
+  DEFAULT_CACHE_HIT_RATE,
 } from "@/lib/pricing/constants";
 
-import { workloadSchema }
-  from "@/lib/validation/workload";
+import { workloadSchema } from "@/lib/validation/workload";
+import { getModelPricing } from "@/lib/pricing/lookup";
+import { isModelEligible } from "@/lib/pricing/tiers";
 
-import { getModelPricing }
-  from "@/lib/pricing/lookup";
-
-import { isModelEligible }
-  from "@/lib/pricing/tiers";
-
-import { calculateMonthlyCost }
-  from "./calculator";
-
-import {
-  calculatePlanCost,
-  calculateAllocationCost,
-} from "./allocation";
-
-import { calculateSavings }
-  from "./savings";
-
-import { applyCommitmentDiscount }
-  from "./commitment";
-
-function createAllocation(
-  model: ModelPricing,
-  requestShare = 1
-): TrafficAllocation {
-  return {
-    model: {
-      provider: model.provider,
-      modelId: model.modelId,
-    },
-
-    requestShare,
-    batchShare: 0,
-    cacheHitShare: 0,
-  };
-}
+import { calculateMonthlyCost } from "./calculator";
+import { calculatePlanCost } from "./allocation";
+import { calculateSavings } from "./savings";
+import { applyCommitmentDiscount } from "./commitment";
+import { selectBestCandidate } from "./candidates";
 
 function createStep(
   lever: OptimizationLever,
@@ -65,18 +35,12 @@ function createStep(
 ): OptimizationStep {
   return {
     lever,
-
-    applied:
-      before - after > COST_EPSILON,
-
+    applied: before - after > COST_EPSILON,
     costBefore: before,
     costAfter: after,
-
     savingsUsd: before - after,
-
     explanation,
     assumptions,
-
     sourceUrls: [...new Set(sourceUrls)],
   };
 }
@@ -87,9 +51,7 @@ function getSourceUrls(
   return [
     ...new Set(
       models.flatMap((model) =>
-        model.sources.map(
-          (source) => source.url
-        )
+        model.sources.map((source) => source.url)
       )
     ),
   ];
@@ -110,143 +72,90 @@ function optimizeLine(
     currentModel
   );
 
-  let allocations: TrafficAllocation[] = [
-    createAllocation(currentModel),
-  ];
-
-  let runningCost = currentCost.totalCost;
-
   const steps: OptimizationStep[] = [];
   const warnings: string[] = [];
-  const assumptions: string[] = [];
 
-  const eligibleModels = catalog.models.filter(
-    (model) =>
-      isModelEligible(
-        model,
-        line.taskType,
-        line.qualityRequirement,
-        line.avgInputTokens,
-        line.avgOutputTokens
-      )
+  const assumptions: string[] = [
+    "All prices are expressed in USD.",
+    "Token consumption is assumed equivalent across models.",
+    "Cache hit rates are estimates.",
+    "Taxes and infrastructure costs are excluded.",
+  ];
+
+  // Evaluate every eligible model with all supported
+  // caching and batch configurations.
+
+  const bestCandidate = selectBestCandidate(
+    line,
+    currentModel,
+    catalog.models
   );
 
-  // LEVER 1: MODEL DOWNGRADE
+  const selectedModel = bestCandidate.model;
 
-  let bestReplacement = currentModel;
-  let bestReplacementCost = runningCost;
+  const modelChanged =
+    selectedModel.provider !== currentModel.provider ||
+    selectedModel.modelId !== currentModel.modelId;
 
-  for (const model of eligibleModels) {
-    const cost = calculateMonthlyCost(
-      line,
-      model
-    ).totalCost;
+  const sourceUrls = getSourceUrls([
+    currentModel,
+    selectedModel,
+  ]);
 
-    if (
-      cost <
-      bestReplacementCost - COST_EPSILON
-    ) {
-      bestReplacement = model;
-      bestReplacementCost = cost;
-    }
-  }
+  // Begin with the selected model's standard pricing.
+  // Reconstruct the incremental savings ledger.
 
-  const downgradeBefore = runningCost;
+  let allocations: TrafficAllocation[] = [
+    {
+      ...bestCandidate.allocation,
+      cacheHitShare: 0,
+      batchShare: 0,
+    },
+  ];
 
-  if (
-    bestReplacementCost <
-    runningCost - COST_EPSILON
-  ) {
-    allocations = [
-      createAllocation(bestReplacement),
-    ];
+  let runningCost = calculatePlanCost(
+    line,
+    allocations,
+    catalog.models
+  ).totalCost;
 
-    runningCost = bestReplacementCost;
-  }
+  // LEVER 1: MODEL REPLACEMENT
 
   steps.push(
     createStep(
       "model-downgrade",
-      downgradeBefore,
+      currentCost.totalCost,
       runningCost,
 
-      runningCost < downgradeBefore
-        ? `Replace ${currentModel.displayName} with ${bestReplacement.displayName}.`
-        : "No cheaper quality-compatible replacement found.",
+      modelChanged
+        ? `Replace ${currentModel.displayName} with ${selectedModel.displayName}.`
+        : "Retain the current model because its optimized configuration is competitive.",
 
       [
-        "Alternative models are assumed to consume equivalent token volumes.",
+        "Models are selected using final optimized costs.",
+        "Alternative models must satisfy quality and context requirements.",
       ],
 
-      getSourceUrls([
-        currentModel,
-        bestReplacement,
-      ])
+      sourceUrls
     )
   );
 
   // LEVER 2: INTELLIGENT ROUTING
-
-  const routingBefore = runningCost;
-
-  let bestRoutingPlan = allocations;
-  let bestRoutingCost = runningCost;
-
-  for (const target of eligibleModels) {
-    const sameModel =
-      target.provider === currentModel.provider &&
-      target.modelId === currentModel.modelId;
-
-    if (sameModel) {
-      continue;
-    }
-
-    const candidate = [
-      createAllocation(
-        currentModel,
-        1 - DEFAULT_ROUTING_SHARE
-      ),
-
-      createAllocation(
-        target,
-        DEFAULT_ROUTING_SHARE
-      ),
-    ];
-
-    const candidateCost = calculatePlanCost(
-      line,
-      candidate,
-      catalog.models
-    ).totalCost;
-
-    if (
-      candidateCost <
-      bestRoutingCost - COST_EPSILON
-    ) {
-      bestRoutingPlan = candidate;
-      bestRoutingCost = candidateCost;
-    }
-  }
-
-  allocations = bestRoutingPlan;
-  runningCost = bestRoutingCost;
+  // Partial routing is evaluated in the next stage.
 
   steps.push(
     createStep(
       "intelligent-routing",
-      routingBefore,
+      runningCost,
       runningCost,
 
-      runningCost < routingBefore
-        ? "Route simpler requests to a cheaper compatible model."
-        : "Partial routing does not improve the selected plan.",
+      "No partial routing recommendation is applied in the current single-model candidate plan.",
 
       [
-        "30% of requests are assumed suitable for routing.",
-        "All target models must meet the workload quality requirement.",
+        "Routing requires evidence that simpler requests can use a lower-cost model.",
       ],
 
-      getSourceUrls(eligibleModels)
+      sourceUrls
     )
   );
 
@@ -254,40 +163,11 @@ function optimizeLine(
 
   const cachingBefore = runningCost;
 
-  allocations = allocations.map(
-    (allocation) => {
-      const model = getModelPricing(
-        catalog.models,
-        allocation.model.provider,
-        allocation.model.modelId
-      );
-
-      const candidate = {
-        ...allocation,
-        cacheHitShare:
-          DEFAULT_CACHE_HIT_RATE,
-      };
-
-      const originalCost =
-        calculatePlanAllocation(
-          line,
-          allocation,
-          model
-        );
-
-      const candidateCost =
-        calculatePlanAllocation(
-          line,
-          candidate,
-          model
-        );
-
-      return candidateCost <
-        originalCost - COST_EPSILON
-        ? candidate
-        : allocation;
-    }
-  );
+  allocations = allocations.map((allocation) => ({
+    ...allocation,
+    cacheHitShare:
+      bestCandidate.allocation.cacheHitShare,
+  }));
 
   runningCost = calculatePlanCost(
     line,
@@ -301,24 +181,16 @@ function optimizeLine(
       cachingBefore,
       runningCost,
 
-      runningCost < cachingBefore
+      bestCandidate.allocation.cacheHitShare > 0
         ? "Enable caching for eligible repeated prefixes."
-        : "Caching is unsupported or does not reduce costs.",
+        : "Caching is unsupported or does not improve the selected configuration.",
 
       [
-        "80% cache hit rate on eligible repeated prefixes.",
-        "Actual cache performance depends on provider policies and request patterns.",
+        `Assumed cache hit rate: ${DEFAULT_CACHE_HIT_RATE * 100}%.`,
+        "Provider-specific cache eligibility rules apply.",
       ],
 
-      getSourceUrls(
-        allocations.map((allocation) =>
-          getModelPricing(
-            catalog.models,
-            allocation.model.provider,
-            allocation.model.modelId
-          )
-        )
-      )
+      sourceUrls
     )
   );
 
@@ -326,39 +198,11 @@ function optimizeLine(
 
   const batchBefore = runningCost;
 
-  allocations = allocations.map(
-    (allocation) => {
-      const model = getModelPricing(
-        catalog.models,
-        allocation.model.provider,
-        allocation.model.modelId
-      );
-
-      const candidate = {
-        ...allocation,
-        batchShare: line.batchEligibleShare,
-      };
-
-      const originalCost =
-        calculatePlanAllocation(
-          line,
-          allocation,
-          model
-        );
-
-      const candidateCost =
-        calculatePlanAllocation(
-          line,
-          candidate,
-          model
-        );
-
-      return candidateCost <
-        originalCost - COST_EPSILON
-        ? candidate
-        : allocation;
-    }
-  );
+  allocations = allocations.map((allocation) => ({
+    ...allocation,
+    batchShare:
+      bestCandidate.allocation.batchShare,
+  }));
 
   runningCost = calculatePlanCost(
     line,
@@ -372,40 +216,67 @@ function optimizeLine(
       batchBefore,
       runningCost,
 
-      runningCost < batchBefore
-        ? "Move delay-tolerant requests to batch pricing."
-        : "Batch processing is unsupported or does not reduce costs.",
+      bestCandidate.allocation.batchShare > 0
+        ? "Move eligible delay-tolerant requests to batch pricing."
+        : "Batch processing is unsupported or does not improve the selected configuration.",
 
       [
-        "Only the user-defined batch-eligible traffic is considered.",
+        "Batch traffic is limited to the user-defined eligible share.",
         "Cache and batch discounts are combined only when explicitly supported.",
       ],
 
-      getSourceUrls(
-        allocations.map((allocation) =>
-          getModelPricing(
-            catalog.models,
-            allocation.model.provider,
-            allocation.model.modelId
-          )
-        )
-      )
+      sourceUrls
     )
   );
 
-  // Safety invariant
+  // INVARIANT 1:
+  // Reconstructed plan must match the selected candidate.
+
+  if (
+    Math.abs(
+      runningCost - bestCandidate.monthlyCost
+    ) > COST_EPSILON
+  ) {
+    throw new Error(
+      "Candidate cost reconciliation failed"
+    );
+  }
+
+  // INVARIANT 2:
+  // Optimized cost must never exceed baseline.
 
   if (
     runningCost >
     currentCost.totalCost + COST_EPSILON
   ) {
     throw new Error(
-      "Optimization invariant violated: optimized cost exceeds baseline"
+      "Optimized cost exceeds baseline cost"
+    );
+  }
+
+  // INVARIANT 3:
+  // Incremental savings must equal total savings.
+
+  const incrementalSavings = steps.reduce(
+    (sum, step) => sum + step.savingsUsd,
+    0
+  );
+
+  const actualSavings =
+    currentCost.totalCost - runningCost;
+
+  if (
+    Math.abs(
+      incrementalSavings - actualSavings
+    ) > COST_EPSILON
+  ) {
+    throw new Error(
+      "Optimization savings reconciliation failed"
     );
   }
 
   // LEVER 5: COMMITTED CAPACITY
-  // Kept separate from standard optimization.
+  // Separate hypothetical scenario.
 
   const costWithCommitment =
     applyCommitmentDiscount(runningCost);
@@ -416,28 +287,53 @@ function optimizeLine(
       runningCost,
       costWithCommitment,
 
-      "Hypothetical negotiated pricing scenario.",
+      "Hypothetical committed-capacity discount.",
 
       [
         "Assumes a flat 20% discount.",
-        "Not a verified provider offer.",
+        "Not a guaranteed provider offer.",
         "Discount stacking is not guaranteed.",
       ]
     )
   );
 
-  if (eligibleModels.length === 0) {
+  const eligibleAlternatives =
+    catalog.models.filter((model) => {
+      const sameModel =
+        model.provider === currentModel.provider &&
+        model.modelId === currentModel.modelId;
+
+      return (
+        !sameModel &&
+        isModelEligible(
+          model,
+          line.taskType,
+          line.qualityRequirement,
+          line.avgInputTokens,
+          line.avgOutputTokens
+        )
+      );
+    });
+
+  if (eligibleAlternatives.length === 0) {
     warnings.push(
       "No alternative models have sufficient quality and context evidence."
     );
   }
 
-  assumptions.push(
-    "Prices are expressed in USD.",
-    "Token consumption is assumed equivalent across models.",
-    "Cache and routing percentages are estimates.",
-    "Taxes and infrastructure costs are excluded."
-  );
+  if (
+    !isModelEligible(
+      currentModel,
+      line.taskType,
+      line.qualityRequirement,
+      line.avgInputTokens,
+      line.avgOutputTokens
+    )
+  ) {
+    warnings.push(
+      "The current model's suitability has not been independently established for this workload."
+    );
+  }
 
   return {
     workloadLineId: line.id,
@@ -464,24 +360,11 @@ function optimizeLine(
 
     costWithCommitment,
 
-    savingsWithCommitment:
-      calculateSavings(
-        currentCost.totalCost,
-        costWithCommitment
-      ),
+    savingsWithCommitment: calculateSavings(
+      currentCost.totalCost,
+      costWithCommitment
+    ),
   };
-}
-
-function calculatePlanAllocation(
-  line: WorkloadLine,
-  allocation: TrafficAllocation,
-  model: ModelPricing
-): number {
-  return calculateAllocationCost(
-    line,
-    allocation,
-    model
-  ).totalCost;
 }
 
 export function optimizeWorkload(
@@ -520,9 +403,7 @@ export function optimizeWorkload(
     lines,
 
     totalCurrentMonthlyCost,
-
     totalOptimizedMonthlyCost,
-
     totalMonthlyCostWithCommitment,
 
     totalSavings: calculateSavings(
