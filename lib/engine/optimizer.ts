@@ -11,6 +11,10 @@ import type {
   OptimizationResult,
 } from "@/lib/types";
 
+ 
+import {
+  getTopModelComparisons,
+} from "./comparisons";
 import {
   COST_EPSILON,
   DEFAULT_CACHE_HIT_RATE,
@@ -27,6 +31,7 @@ import { calculateCommitmentCost } from "./commitment";
 import {
   selectBestCandidate,
   evaluateRoutingCandidate,
+  evaluateOriginalModelRouting,
 } from "./candidates";
 
 // ============================================
@@ -83,12 +88,11 @@ function optimizeLine(
     line.provider,
     line.modelId
   );
-
   const currentCost = calculateMonthlyCost(
     line,
     currentModel
   );
-
+  
   const steps: OptimizationStep[] = [];
   const warnings: string[] = [];
 
@@ -113,7 +117,6 @@ function optimizeLine(
   const modelChanged =
     selectedModel.provider !== currentModel.provider ||
     selectedModel.modelId !== currentModel.modelId;
-
   const sourceUrls = getSourceUrls([
     currentModel,
     selectedModel,
@@ -135,6 +138,8 @@ function optimizeLine(
     allocations,
     catalog.models
   ).totalCost;
+
+
 
   // ==========================================
   // LEVER 1: MODEL REPLACEMENT
@@ -472,6 +477,67 @@ steps.push(
     );
   }
 
+  const originalRoutingCandidate =
+  evaluateOriginalModelRouting(
+    line,
+    currentModel,
+    catalog.models
+  );
+
+const originalModelRoutingScenario =
+  originalRoutingCandidate
+    ? {
+        allocations:
+          originalRoutingCandidate.allocations,
+
+        monthlyCost:
+          originalRoutingCandidate.monthlyCost,
+
+        savings: calculateSavings(
+          currentCost.totalCost,
+          originalRoutingCandidate.monthlyCost
+        ),
+
+        additionalMonthlySavings: Math.max(
+          0,
+          runningCost -
+            originalRoutingCandidate.monthlyCost
+        ),
+
+        assumptions:
+          originalRoutingCandidate.assumptions,
+
+        requiresValidation:
+          originalRoutingCandidate.requiresValidation,
+      }
+    : null;
+
+if (originalModelRoutingScenario) {
+  const recalculatedCost = calculatePlanCost(
+    line,
+    originalModelRoutingScenario.allocations,
+    catalog.models
+  ).totalCost;
+
+  if (
+    Math.abs(
+      recalculatedCost -
+        originalModelRoutingScenario.monthlyCost
+    ) > tolerance
+  ) {
+    throw new Error(
+      "Original-model routing cost reconciliation failed."
+    );
+  }
+}
+
+  const modelComparisons = getTopModelComparisons(
+    line,
+    currentModel,
+    selectedModel,
+    catalog.models
+  );
+
   // ==========================================
   // RETURN SINGLE WORKLOAD RESULT
   // ==========================================
@@ -507,6 +573,8 @@ steps.push(
     ),
 
     routingScenario,
+    originalModelRoutingScenario,
+    modelComparisons,
   };
 }
 
@@ -573,13 +641,22 @@ export function optimizeWorkload(
       totalMonthlyCostWithRouting
     );
 
+  const totalMonthlyCostWithOriginalModelRouting = lines.reduce(
+    (sum, line) => sum + (line.originalModelRoutingScenario?.monthlyCost ?? line.currentCost.totalCost),
+    0
+  );
+
+  const totalSavingsWithOriginalModelRouting = calculateSavings(
+    totalCurrentMonthlyCost,
+    totalMonthlyCostWithOriginalModelRouting
+  );
+
   // ==========================================
   // RETURN COMPLETE OPTIMIZATION RESULT
   // ==========================================
 
   return {
     lines,
-
     totalCurrentMonthlyCost,
     totalOptimizedMonthlyCost,
     totalMonthlyCostWithCommitment,
@@ -597,6 +674,8 @@ export function optimizeWorkload(
       ),
 
     totalSavingsWithRouting,
+    totalMonthlyCostWithOriginalModelRouting,
+    totalSavingsWithOriginalModelRouting,
 
     pricingVersion: catalog.version,
 

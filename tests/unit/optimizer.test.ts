@@ -27,6 +27,69 @@ describe("Workload optimizer", () => {
       result.totalCurrentMonthlyCost
     ).toBeCloseTo(1750);
   });
+it("exposes original-model routing separately", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  expect(
+    result.lines[0].originalModelRoutingScenario
+  ).not.toBeNull();
+
+  expect(
+    result.totalMonthlyCostWithOriginalModelRouting
+  ).toBeCloseTo(1246);
+
+  expect(
+    result.totalSavingsWithOriginalModelRouting.monthlyUsd
+  ).toBeCloseTo(504);
+});
+
+it("does not modify primary optimized savings", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  expect(
+    result.totalOptimizedMonthlyCost
+  ).toBeCloseTo(350);
+
+  expect(
+    result.totalMonthlyCostWithRouting
+  ).toBeCloseTo(266);
+
+  expect(
+    result.totalMonthlyCostWithOriginalModelRouting
+  ).toBeCloseTo(1246);
+});
+
+it("falls back to original cost when routing is unavailable", () => {
+  const result = optimizeWorkload(
+    {
+      lines: [
+        {
+          ...baselineWorkload,
+          qualityRequirement: "frontier",
+        },
+      ],
+    },
+    catalog
+  );
+
+  expect(
+    result.lines[0].originalModelRoutingScenario
+  ).toBeNull();
+
+  expect(
+    result.totalMonthlyCostWithOriginalModelRouting
+  ).toBeCloseTo(1750);
+
+  expect(
+    result.totalSavingsWithOriginalModelRouting.monthlyUsd
+  ).toBe(0);
+});
 
   it("selects an eligible lower-cost model", () => {
     const result = optimizeWorkload(
@@ -93,18 +156,16 @@ describe("Workload optimizer", () => {
     );
   });
 
-  it("applies commitment after optimization", () => {
-    const result = optimizeWorkload(
-      { lines: [baselineWorkload] },
-      catalog
-    );
+  it("applies commitment to undiscounted model pricing", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
 
-    expect(
-      result.totalMonthlyCostWithCommitment
-    ).toBeCloseTo(
-      result.totalOptimizedMonthlyCost * 0.8
-    );
-  });
+  expect(
+    result.totalMonthlyCostWithCommitment
+  ).toBeCloseTo(280);
+});
 
   it("aggregates multiple workload lines", () => {
     const result = optimizeWorkload(
@@ -402,6 +463,53 @@ it("never increases expenditure in the commitment scenario", () => {
     result.totalMonthlyCostWithCommitment
   ).toBeLessThanOrEqual(
     result.totalOptimizedMonthlyCost
+  );
+});
+
+it("includes model comparisons for each workload", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  expect(
+    result.lines[0].modelComparisons
+  ).toHaveLength(2);
+});
+
+it("comparison cost matches primary optimization", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  const recommended =
+    result.lines[0].modelComparisons.find(
+      (model) => model.isRecommended
+    );
+
+  expect(
+    recommended?.optimizedMonthlyCost
+  ).toBeCloseTo(
+    result.lines[0].optimizedPlan.monthlyCost
+  );
+});
+
+it("comparison savings match primary savings", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  const recommended =
+    result.lines[0].modelComparisons.find(
+      (model) => model.isRecommended
+    );
+
+  expect(
+    recommended?.savings.monthlyUsd
+  ).toBeCloseTo(
+    result.lines[0].savings.monthlyUsd
   );
 });
 });

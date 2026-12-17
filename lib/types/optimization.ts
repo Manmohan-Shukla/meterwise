@@ -1,4 +1,5 @@
-import type { ModelReference } from "./provider";
+import type { QualityTier } from "./pricing";
+import type { ModelSize, ModelReference } from "./provider";
 
 export type OptimizationLever =
   | "model-downgrade"
@@ -13,6 +14,50 @@ export interface CostBreakdown {
   cacheReadCost: number;
   cacheWriteCost: number;
   totalCost: number;
+}
+
+export interface ModelComparison {
+  model: ModelReference;
+  displayName: string;
+  size: ModelSize;
+  qualityTier: QualityTier;
+  listMonthlyCost: number;
+  optimizedMonthlyCost: number;
+  savings: Savings;
+  allocation: TrafficAllocation;
+  isCurrentModel: boolean;
+  isRecommended: boolean;
+  tradeoff: string;
+  qualitySourceUrl: string;
+  pricingSourceUrls: string[];
+}
+
+export interface ModelComparison {
+  model: ModelReference;
+
+  displayName: string;
+
+  size: ModelSize;
+
+  qualityTier: QualityTier;
+
+  listMonthlyCost: number;
+
+  optimizedMonthlyCost: number;
+
+  savings: Savings;
+
+  allocation: TrafficAllocation;
+
+  isCurrentModel: boolean;
+
+  isRecommended: boolean;
+
+  tradeoff: string;
+
+  qualitySourceUrl: string;
+
+  pricingSourceUrls: string[];
 }
 
 export interface Savings {
@@ -73,14 +118,24 @@ export interface RoutingScenario {
 
 export interface LineOptimizationResult {
   workloadLineId: string;
+
   currentModel: ModelReference;
+
   currentCost: CostBreakdown;
+
   optimizedPlan: OptimizationPlan;
+
   savings: Savings;
+
   costWithCommitment: number;
+
   savingsWithCommitment: Savings;
+
   routingScenario: RoutingScenario | null;
-  
+
+  originalModelRoutingScenario: RoutingScenario | null;
+
+  modelComparisons: ModelComparison[];
 }
 
 export interface OptimizationResult {
@@ -90,7 +145,9 @@ totalSavingsWithRouting: Savings;
   totalCurrentMonthlyCost: number;
 
   totalOptimizedMonthlyCost: number;
+totalMonthlyCostWithOriginalModelRouting: number;
 
+totalSavingsWithOriginalModelRouting: Savings;
   totalMonthlyCostWithCommitment: number;
 
   totalSavings: Savings;
