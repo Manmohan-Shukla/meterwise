@@ -1,3 +1,4 @@
+
 import type {
   ModelPricing,
   ModelSize,
@@ -10,7 +11,7 @@ import {
 } from "../helpers";
 
 const SOURCE =
-  "https://ai.google.dev/gemini-api/docs/pricing";
+  "https://aistudio.google.com/docs/pricing";
 
 function createGeminiModel(
   modelId: string,
@@ -37,15 +38,26 @@ function createGeminiModel(
 
     batch: {
       rates: discountedRates(baseRates, 0.5),
+
+      cachePricing: {
+        read: input * 0.025,
+        write: null,
+        minimumPrefixTokens: 4096,
+      },
     },
 
     contextWindow: 1_048_576,
+
+    // Conservative synchronous output limit.
+    maxOutputTokens: 65_536,
 
     pricingNotes: [
       "Paid standard text-token pricing.",
       "Output pricing includes thinking tokens.",
       "Implicit caching is best-effort.",
-      "Combined cache and batch discounts are not modeled.",
+      "Batch cache rates follow published provider pricing.",
+      "4096-token cache threshold is a provisional assumption.",
+      "Uses conservative synchronous output limits.",
       "Cache write pricing changes on 2027-01-12.",
     ],
 
@@ -68,5 +80,13 @@ export const googleModels: ModelPricing[] = [
     "mid-tier",
     3,
     15
+  ),
+
+  createGeminiModel(
+    "gemini-4-hydrogen",
+    "Gemini 4 Hydrogen",
+    "small",
+    1.5,
+    7.5
   ),
 ];

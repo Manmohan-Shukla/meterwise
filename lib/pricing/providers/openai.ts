@@ -66,11 +66,14 @@ function createOpenAIModel(
       },
     ],
 
-    pricingNotes: [
-      "Standard text token pricing.",
-      "Uses 30-minute cache write pricing.",
-      "Long-context batch pricing is not modeled.",
-    ],
+   pricingNotes: [
+  "Standard text token pricing.",
+  "Uses 30-minute cache write pricing.",
+  "Standard-context batch cache pricing is supported.",
+  "Long-context batch pricing is not modeled.",
+  "Long-context input and cache rates use a 2x multiplier.",
+  "Long-context output uses a conservative 2x multiplier because official pricing views are inconsistent.",
+],
 
     sourceUrl: SOURCE,
   });
