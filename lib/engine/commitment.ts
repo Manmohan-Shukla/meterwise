@@ -1,19 +1,29 @@
-import {
-  COMMITMENT_DISCOUNT,
-} from "@/lib/pricing/constants";
-
-import {
-  assertNonNegative,
-} from "./calculator";
+import { COMMITMENT_DISCOUNT } from "@/lib/pricing/constants";
+import { assertNonNegative } from "./calculator";
 
 export function applyCommitmentDiscount(
-  monthlyCost: number
+  listPrice: number
 ): number {
-  assertNonNegative(
-    monthlyCost,
-    "monthly cost"
-  );
+  assertNonNegative(listPrice, "List price");
 
-  return monthlyCost *
-    (1 - COMMITMENT_DISCOUNT);
+  return listPrice * (1 - COMMITMENT_DISCOUNT);
+}
+
+export function calculateCommitmentCost(
+  listPrice: number,
+  optimizedCost: number
+): number {
+  assertNonNegative(listPrice, "List price");
+  assertNonNegative(optimizedCost, "Optimized cost");
+
+  const committedCost =
+    applyCommitmentDiscount(listPrice);
+
+  // Do not stack unverified discounts.
+  // Retain the existing plan if it is cheaper.
+
+  return Math.min(
+    optimizedCost,
+    committedCost
+  );
 }

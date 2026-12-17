@@ -355,4 +355,53 @@ it("aggregates routing savings across multiple workloads", () => {
     result.totalSavingsWithRouting.monthlyUsd
   ).toBeCloseTo(2968);
 });
+it("calculates commitment from the selected model list price", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  expect(
+    result.totalOptimizedMonthlyCost
+  ).toBeCloseTo(350);
+
+  expect(
+    result.totalMonthlyCostWithCommitment
+  ).toBeCloseTo(280);
+});
+
+it("does not stack commitment with cheaper cache and batch pricing", () => {
+  const result = optimizeWorkload(
+    {
+      lines: [
+        {
+          ...baselineWorkload,
+          qualityRequirement: "frontier",
+        },
+      ],
+    },
+    catalog
+  );
+
+  expect(
+    result.totalOptimizedMonthlyCost
+  ).toBeCloseTo(1184);
+
+  expect(
+    result.totalMonthlyCostWithCommitment
+  ).toBeCloseTo(1184);
+});
+
+it("never increases expenditure in the commitment scenario", () => {
+  const result = optimizeWorkload(
+    { lines: [baselineWorkload] },
+    catalog
+  );
+
+  expect(
+    result.totalMonthlyCostWithCommitment
+  ).toBeLessThanOrEqual(
+    result.totalOptimizedMonthlyCost
+  );
+});
 });

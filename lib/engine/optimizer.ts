@@ -23,8 +23,7 @@ import { isModelEligible } from "@/lib/pricing/tiers";
 import { calculateMonthlyCost } from "./calculator";
 import { calculatePlanCost } from "./allocation";
 import { calculateSavings } from "./savings";
-import { applyCommitmentDiscount } from "./commitment";
-
+import { calculateCommitmentCost } from "./commitment";
 import {
   selectBestCandidate,
   evaluateRoutingCandidate,
@@ -321,32 +320,51 @@ function optimizeLine(
     );
   }
 
-  // ==========================================
-  // LEVER 5: COMMITTED CAPACITY
-  // ==========================================
+// ==========================================
+// LEVER 5: COMMITTED CAPACITY
+// ==========================================
 
-  // Independent hypothetical commitment scenario.
-  // Commitment pricing will be refined separately.
+// Calculate list-price expenditure for the
+// selected model before cache or batch discounts.
 
-  const costWithCommitment =
-    applyCommitmentDiscount(runningCost);
+const selectedModelListCost =
+  calculateMonthlyCost(
+    line,
+    selectedModel
+  ).totalCost;
 
-  steps.push(
-    createStep(
-      "committed-capacity",
-      runningCost,
-      costWithCommitment,
-
-      "Hypothetical committed-capacity discount.",
-
-      [
-        "Assumes a flat 20% discount.",
-        "Not a guaranteed provider offer.",
-        "Discount stacking is not guaranteed.",
-      ]
-    )
+const costWithCommitment =
+  calculateCommitmentCost(
+    selectedModelListCost,
+    runningCost
   );
 
+const commitmentImprovesCost =
+  runningCost - costWithCommitment >
+  COST_EPSILON;
+
+steps.push(
+  createStep(
+    "committed-capacity",
+    runningCost,
+    costWithCommitment,
+
+    commitmentImprovesCost
+      ? "Meterline's hypothetical committed-capacity pricing provides additional savings."
+      : "The existing optimized plan is cheaper than hypothetical committed-capacity pricing.",
+
+    [
+      "Assumes a flat 20% discount off the selected model's published list price.",
+      "Commitment pricing is evaluated as an alternative to cache and batch discounts.",
+      "Unverified discounts are not stacked.",
+      "Actual commercial terms and minimum commitments may vary.",
+      "Meterline's discount is an assignment assumption, not a confirmed commercial offer.",
+    ],
+
+    sourceUrls,
+    commitmentImprovesCost
+  )
+);
   // ==========================================
   // QUALITY AND ELIGIBILITY WARNINGS
   // ==========================================
