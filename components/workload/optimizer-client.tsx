@@ -1,7 +1,13 @@
 
 "use client";
 
-import { Plus, Trash2, Copy } from "lucide-react";
+import { useState } from "react";
+
+import {
+  SlidersHorizontal,
+  Sparkles,
+  CheckCircle2,
+} from "lucide-react";
 
 import type {
   ModelPricing,
@@ -9,6 +15,8 @@ import type {
 } from "@/lib/types";
 
 import { useWorkload } from "@/hooks/use-workload";
+
+import { WorkloadForm } from "./workload-form";
 
 interface OptimizerClientProps {
   models: ModelPricing[];
@@ -24,71 +32,90 @@ export function OptimizerClient({
     initialWorkload
   );
 
+  const [submittedWorkload, setSubmittedWorkload] =
+    useState<Workload | null>(null);
+
+  function handleSubmit(workload: Workload) {
+    setSubmittedWorkload(workload);
+  }
+
   return (
-    <div className="space-y-4">
-      {controller.workload.lines.map((line) => (
-        <div
-          key={line.id}
-          className="rounded-xl border bg-card p-5"
+    <div className="space-y-6">
+
+      {/* Input mode selector */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button
+          type="button"
+          aria-pressed="true"
+          className="flex items-start gap-3 rounded-xl border border-primary bg-primary/5 p-4 text-left"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-semibold">
-              {line.name}
-            </h2>
+          <SlidersHorizontal
+            className="mt-1 size-5 shrink-0 text-success"
+            aria-hidden="true"
+          />
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label={`Duplicate ${line.name}`}
-                disabled={!controller.canAddLine}
-                onClick={() =>
-                  controller.duplicateLine(line.id)
-                }
-                className="rounded-lg border p-2 disabled:opacity-40"
-              >
-                <Copy className="size-4" />
-              </button>
+          <div>
+            <p className="text-sm font-semibold">
+              Manual configuration
+            </p>
 
-              <button
-                type="button"
-                aria-label={`Remove ${line.name}`}
-                disabled={!controller.canRemoveLine}
-                onClick={() =>
-                  controller.removeLine(line.id)
-                }
-                className="rounded-lg border p-2 text-destructive disabled:opacity-40"
-              >
-                <Trash2 className="size-4" />
-              </button>
-            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Configure individual workloads yourself.
+            </p>
           </div>
+        </button>
 
-          <p className="mt-2 text-sm text-muted-foreground">
-            {line.provider} / {line.modelId}
-          </p>
+        <button
+          type="button"
+          disabled
+          className="flex cursor-not-allowed items-start gap-3 rounded-xl border bg-card p-4 text-left opacity-60"
+        >
+          <Sparkles
+            className="mt-1 size-5 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
 
-          <p className="mt-2 text-sm">
-            {line.requestsPerMonth.toLocaleString("en-US")}
-            {" "}requests per month
-          </p>
+          <div>
+            <p className="text-sm font-semibold">
+              AI-powered intake
+            </p>
+
+            <p className="mt-1 text-xs text-muted-foreground">
+              Plain-English intake — integration pending.
+            </p>
+          </div>
+        </button>
+      </div>
+
+      <WorkloadForm
+        controller={controller}
+        models={models}
+        onSubmit={handleSubmit}
+      />
+
+      {submittedWorkload && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/5 p-5"
+        >
+          <CheckCircle2
+            className="size-5 shrink-0 text-success"
+            aria-hidden="true"
+          />
+
+          <div>
+            <p className="text-sm font-semibold">
+              Workload validation successful
+            </p>
+
+            <p className="mt-1 text-sm text-muted-foreground">
+              {submittedWorkload.lines.length}
+              {" "}workload(s) passed validation.
+              Optimization API integration is pending.
+            </p>
+          </div>
         </div>
-      ))}
-
-      <button
-        type="button"
-        disabled={!controller.canAddLine}
-        onClick={controller.addLine}
-        className="
-          inline-flex items-center gap-2
-          rounded-lg border border-dashed
-          px-4 py-3 text-sm font-medium
-          text-success hover:bg-accent
-          disabled:opacity-40
-        "
-      >
-        <Plus className="size-4" />
-        Add another workload
-      </button>
+      )}
     </div>
   );
 }
