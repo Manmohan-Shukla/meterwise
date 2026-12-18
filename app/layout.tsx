@@ -5,6 +5,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 
 import { ThemeProvider } from "@/components/layout/theme-provider";
 import { Navbar } from "@/components/layout/navbar";
+import { Footer } from "@/components/layout/footer";
+
 import "./globals.css";
 
 const geistSans = Geist({
@@ -66,34 +68,36 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`
-        ${geistSans.variable}
-        ${geistMono.variable}
-        h-full antialiased
-      `}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-     <body className="flex min-h-screen flex-col">
-  <ThemeProvider>
-    <a
-      href="#main-content"
-      className="
-        sr-only focus:not-sr-only
-        focus:fixed focus:left-4 focus:top-4
-        focus:z-[100] focus:rounded-lg
-        focus:bg-primary focus:px-4 focus:py-3
-        focus:text-primary-foreground
-      "
-    >
-      Skip to content
-    </a>
+      <body className="flex min-h-screen flex-col">
+        <ThemeProvider>
+          <a
+            href="#main-content"
+            className="
+              sr-only focus:not-sr-only
+              focus:fixed focus:left-4 focus:top-4
+              focus:z-[100] focus:rounded-lg
+              focus:bg-primary focus:px-4 focus:py-3
+              focus:text-primary-foreground
+            "
+          >
+            Skip to content
+          </a>
 
-    <Navbar />
+          <Navbar />
 
-    <main id="main-content" className="flex-1">
-      {children}
-    </main>
-  </ThemeProvider>
-</body>
+          <main
+            id="main-content"
+            className="flex-1"
+            tabIndex={-1}
+          >
+            {children}
+          </main>
+
+          <Footer />
+        </ThemeProvider>
+      </body>
     </html>
   );
 }
