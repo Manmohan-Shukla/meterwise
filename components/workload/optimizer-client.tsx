@@ -8,7 +8,11 @@ import {
   Sparkles,
   CheckCircle2,
 } from "lucide-react";
-
+import {
+  Save,
+  AlertTriangle,
+  X,
+} from "lucide-react";
 import type {
   ModelPricing,
   Workload,
@@ -87,11 +91,97 @@ export function OptimizerClient({
         </button>
       </div>
 
-      <WorkloadForm
-        controller={controller}
-        models={models}
-        onSubmit={handleSubmit}
+{/* Local storage status */}
+<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
+  <div className="flex items-center gap-2">
+    <Save
+      className="size-4 text-success"
+      aria-hidden="true"
+    />
+
+    <span className="text-xs text-muted-foreground">
+      Workload configuration is stored in this browser.
+    </span>
+  </div>
+
+  <span
+    role="status"
+    className="text-xs font-medium text-muted-foreground"
+  >
+    {!controller.isHydrated
+      ? "Restoring..."
+      : !controller.isValid
+        ? "Invalid changes not saved"
+        : controller.storageStatus === "unavailable"
+          ? "Local storage unavailable"
+          : controller.storageStatus === "saved"
+            ? "Saved locally"
+            : "Autosave enabled"}
+  </span>
+</div>
+
+{/* Restoration warnings */}
+{controller.restorationWarnings.length > 0 && (
+  <div
+    role="alert"
+    className="rounded-xl border border-warning/30 bg-warning/5 p-4"
+  >
+    <div className="flex items-start gap-3">
+      <AlertTriangle
+        className="mt-0.5 size-5 shrink-0 text-warning"
+        aria-hidden="true"
       />
+
+      <div className="flex-1">
+        <p className="text-sm font-semibold">
+          Review your restored workloads
+        </p>
+
+        <ul className="mt-2 space-y-2">
+          {controller.restorationWarnings.map(
+            (warning, index) => (
+              <li
+                key={index}
+                className="text-xs leading-relaxed text-muted-foreground"
+              >
+                {warning}
+              </li>
+            )
+          )}
+        </ul>
+      </div>
+
+      <button
+        type="button"
+        aria-label="Dismiss restoration warnings"
+        onClick={
+          controller.dismissRestorationWarnings
+        }
+        className="rounded-md p-1 hover:bg-muted"
+      >
+        <X
+          className="size-4"
+          aria-hidden="true"
+        />
+      </button>
+    </div>
+  </div>
+)}
+
+      {controller.isHydrated ? (
+  <WorkloadForm
+    controller={controller}
+    models={models}
+    onSubmit={handleSubmit}
+  />
+) : (
+  <div
+    role="status"
+    className="rounded-xl border bg-card p-8 text-sm text-muted-foreground"
+  >
+    Restoring your workload configuration...
+  </div>
+)}
 
       {submittedWorkload && (
         <div

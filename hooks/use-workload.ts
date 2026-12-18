@@ -1,7 +1,12 @@
 
 "use client";
 
-import { useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import type {
   ModelPricing,
@@ -10,6 +15,8 @@ import type {
   WorkloadLine,
 } from "@/lib/types";
 
+import { workloadSchema } from "@/lib/validation/workload";
+
 import {
   createDefaultWorkload,
   createWorkloadLine,
@@ -17,24 +24,120 @@ import {
 
 import {
   MAX_WORKLOAD_LINES,
+  WORKLOAD_STORAGE_KEY,
 } from "@/lib/workload/options";
+
+import {
+  serializeWorkload,
+  deserializeWorkload,
+  reconcileStoredWorkload,
+} from "@/lib/workload/storage";
+
+import { useLocalStorage } from "./use-local-storage";
 
 type WorkloadLinePatch = Partial<
   Omit<WorkloadLine, "id">
 >;
 
+function subscribeHydration() {
+  return () => {};
+}
+
+function getClientSnapshot() {
+  return true;
+}
+
+function getServerSnapshot() {
+  return false;
+}
+
 export function useWorkload(
   models: ModelPricing[],
   initialWorkload: Workload
 ) {
-  const [workload, setWorkload] =
-    useState<Workload>(initialWorkload);
+  const {
+    raw,
+    write,
+  } = useLocalStorage(WORKLOAD_STORAGE_KEY);
+
+  const isHydrated = useSyncExternalStore(
+    subscribeHydration,
+    getClientSnapshot,
+    getServerSnapshot
+  );
+
+  // Local edits take priority over saved storage.
+  const [draft, setDraft] =
+    useState<Workload | null>(null);
+
+  const [warningsDismissed, setWarningsDismissed] =
+    useState(false);
+
+  const [storageStatus, setStorageStatus] =
+    useState<
+      "idle" | "saved" | "unavailable"
+    >("idle");
+
+  const restored = useMemo(() => {
+    if (!raw) return null;
+
+    const saved = deserializeWorkload(raw);
+
+    if (!saved) return null;
+
+    return reconcileStoredWorkload(saved, models);
+  }, [raw, models]);
+
+  const workload =
+    draft ??
+    restored?.workload ??
+    initialWorkload;
+
+  const restorationWarnings = warningsDismissed
+    ? []
+    : restored?.warnings ??
+      (
+        raw && !restored
+          ? [
+              "Saved workload data could not be restored. Default configuration is being used.",
+            ]
+          : []
+      );
+
+  // Save only valid, user-edited configurations.
+  useEffect(() => {
+    if (!isHydrated || !draft) return;
+
+    const parsed = workloadSchema.safeParse(draft);
+
+    if (!parsed.success) return;
+
+    const timeout = window.setTimeout(() => {
+      const success = write(
+        serializeWorkload(parsed.data)
+      );
+
+      setStorageStatus(
+        success ? "saved" : "unavailable"
+      );
+    }, 300);
+
+    return () => window.clearTimeout(timeout);
+  }, [draft, isHydrated, write]);
+
+  function mutateWorkload(
+    updater: (previous: Workload) => Workload
+  ) {
+    setDraft((previous) =>
+      updater(previous ?? workload)
+    );
+  }
 
   function updateLine(
     id: string,
     patch: WorkloadLinePatch
   ) {
-    setWorkload((previous) => ({
+    mutateWorkload((previous) => ({
       lines: previous.lines.map((line) =>
         line.id === id
           ? { ...line, ...patch }
@@ -46,7 +149,7 @@ export function useWorkload(
   function addLine() {
     const id = crypto.randomUUID();
 
-    setWorkload((previous) => {
+    mutateWorkload((previous) => {
       if (
         previous.lines.length >= MAX_WORKLOAD_LINES
       ) {
@@ -67,7 +170,7 @@ export function useWorkload(
   }
 
   function removeLine(id: string) {
-    setWorkload((previous) => {
+    mutateWorkload((previous) => {
       if (previous.lines.length <= 1) {
         return previous;
       }
@@ -83,7 +186,7 @@ export function useWorkload(
   function duplicateLine(id: string) {
     const newId = crypto.randomUUID();
 
-    setWorkload((previous) => {
+    mutateWorkload((previous) => {
       if (
         previous.lines.length >= MAX_WORKLOAD_LINES
       ) {
@@ -119,7 +222,7 @@ export function useWorkload(
 
     if (availableModels.length === 0) return;
 
-    setWorkload((previous) => ({
+    mutateWorkload((previous) => ({
       lines: previous.lines.map((line) => {
         if (line.id !== id) return line;
 
@@ -140,12 +243,37 @@ export function useWorkload(
   }
 
   function replaceWorkload(next: Workload) {
-    setWorkload(next);
+    const validated = workloadSchema.parse(next);
+
+    const reconciled = reconcileStoredWorkload(
+      validated,
+      models
+    );
+
+    setDraft(reconciled.workload);
   }
 
   function resetWorkload() {
-    setWorkload(createDefaultWorkload(models));
+    const defaults = createDefaultWorkload(models);
+
+    setDraft(defaults);
+    setWarningsDismissed(true);
+
+    const success = write(
+      serializeWorkload(defaults)
+    );
+
+    setStorageStatus(
+      success ? "saved" : "unavailable"
+    );
   }
+
+  function dismissRestorationWarnings() {
+    setWarningsDismissed(true);
+  }
+
+  const isValid =
+    workloadSchema.safeParse(workload).success;
 
   return {
     workload,
@@ -156,9 +284,18 @@ export function useWorkload(
     changeProvider,
     replaceWorkload,
     resetWorkload,
+    dismissRestorationWarnings,
+
+    isHydrated,
+    isValid,
+    storageStatus,
+    restorationWarnings,
+
     canAddLine:
       workload.lines.length < MAX_WORKLOAD_LINES,
-    canRemoveLine: workload.lines.length > 1,
+
+    canRemoveLine:
+      workload.lines.length > 1,
   };
 }
 
